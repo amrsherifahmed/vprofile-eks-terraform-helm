@@ -1,0 +1,36 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: vprofile-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: vprofile
+      rules:
+        # 1) App has been at maximum replicas (5) for 5 minutes
+        - alert: AppHPAAtMaxReplicas
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="vprofile"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="vprofile"}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "App is running at max replicas for 5 minutes"
+
+        # 2) A pod keeps crashing
+        - alert: VprofilePodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="vprofile"}[10m]) > 3
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.pod }} restarted more than 3 times in 10 minutes"
+
+        # 3) A pod is running but not Ready (like the Tomcat problem we fixed)
+        - alert: VprofilePodNotReady
+          expr: kube_pod_status_ready{namespace="vprofile", condition="false"} == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} has not been Ready for 5 minutes"
